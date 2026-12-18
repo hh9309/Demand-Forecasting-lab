@@ -1,0 +1,6 @@
+{
+  "name": "Supply Chain Demand Forecasting Studio",
+  "description": "供应链需求预测交互式实验与智能决策平台：集代数理论、六大行业案例、特征分解、时间序列与机器学习预测、情景模拟及AI智能诊断于一体的供应链协同决策实验室。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
