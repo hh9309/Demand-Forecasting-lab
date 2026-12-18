@@ -27,6 +27,7 @@ import {
   saveApiKey,
   saveModelId,
 } from "../../utils/llmClient";
+import { PythonRuntimeLabel, runPythonInProject } from "../../utils/pythonRunner";
 
 interface Module10Props {
   dataset: CaseStudyDataset;
@@ -50,6 +51,7 @@ interface RunOutputState {
   figure: string | null;
   durationMs: number;
   error: string | null;
+  runtime: PythonRuntimeLabel;
   results: Array<{
     name: string;
     mae: number;
@@ -58,16 +60,6 @@ interface RunOutputState {
     forecast: number[];
   }>;
   plan: SupplyChainPlanSummary | null;
-}
-
-interface PythonRunResponse {
-  ok: boolean;
-  exitCode: number | null;
-  stdout: string;
-  stderr: string;
-  figure: string | null;
-  durationMs: number;
-  error: string | null;
 }
 
 interface PythonResultPayload {
@@ -126,6 +118,7 @@ export const Module10PythonAiDiagnosis: React.FC<Module10Props> = ({
   const [outputTab, setOutputTab] = useState<"chart" | "table" | "console">("chart");
   const [copied, setCopied] = useState(false);
   const [running, setRunning] = useState(false);
+  const [runStatus, setRunStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isDirty) {
@@ -174,19 +167,12 @@ export const Module10PythonAiDiagnosis: React.FC<Module10Props> = ({
     URL.revokeObjectURL(url);
   };
 
-// 项目内真实执行：把当前编辑器中的 Python 代码交给本地 Python 解释器运行
+// 项目内真实执行：本地服务托管时交给本地 Python 解释器，静态托管时自动切换到浏览器内 Python
   const handleRunCode = async () => {
     setRunning(true);
+    setRunStatus("正在准备 Python 运行环境...");
     try {
-      const resp = await fetch("/api/run-python", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: editableCode }),
-      });
-      const data = (await resp.json()) as PythonRunResponse;
-      if (!resp.ok) {
-        throw new Error(data?.error || `执行失败 (${resp.status})`);
-      }
+      const data = await runPythonInProject(editableCode, setRunStatus);
 
       const payload = parsePythonResult(data.stdout);
       let results: RunOutputState["results"] = [];
@@ -229,6 +215,7 @@ export const Module10PythonAiDiagnosis: React.FC<Module10Props> = ({
         figure: data.figure,
         durationMs: data.durationMs,
         error: data.error ?? parseError,
+        runtime: data.runtime,
         results,
         plan,
       });
@@ -241,13 +228,15 @@ export const Module10PythonAiDiagnosis: React.FC<Module10Props> = ({
         stderr: "",
         figure: null,
         durationMs: 0,
-        error: (err as Error).message || "Python 执行请求失败",
+        error: (err as Error).message || "Python 执行失败",
+        runtime: "浏览器内 Python",
         results: [],
         plan: null,
       });
       setOutputTab("console");
     } finally {
       setRunning(false);
+      setRunStatus(null);
     }
   };
 
@@ -441,6 +430,11 @@ export const Module10PythonAiDiagnosis: React.FC<Module10Props> = ({
                 {running ? "正在执行..." : "运行代码"}
               </button>
             </div>
+            {runStatus && (
+              <p className="border-t border-slate-200 bg-blue-50/60 px-5 py-2 text-[11px] text-blue-700">
+                {runStatus}
+              </p>
+            )}
           </div>
 
           {/* Dedicated Output Window (Figure + Table + Console) */}
@@ -453,7 +447,7 @@ export const Module10PythonAiDiagnosis: React.FC<Module10Props> = ({
                     ? runOutput.ok
                       ? `已完成求解 · 预测视野 ${runOutput.horizon ?? "-"} 期 · 用时 ${(
                           runOutput.durationMs / 1000
-                        ).toFixed(2)}s · 本地 Python 解释器真实执行`
+                        ).toFixed(2)}s · ${runOutput.runtime} 真实执行`
                       : "执行失败，请在“终端 Console”页查看错误信息"
                     : "点击上方“运行代码”按钮，在此查看图、表及控制台结果"}
                 </p>
